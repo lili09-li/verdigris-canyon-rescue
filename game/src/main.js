@@ -2,12 +2,15 @@
 // One dawn sortie in Kestrel-9: four survey gates, two winch rescues and a
 // rim-pad landing, flown with keyboard and mouse in a static page.
 import { createState, startSortie, stepFlight, currentObjective } from './flight-model.js';
-import { drawSkyAndCanyon, drawGroundObjects, drawObjective, drawFutureMarkers, VIEW } from './world-render.js';
+import { drawSkyAndCanyon, drawGroundObjects, drawObjective, drawFutureMarkers, project, VIEW } from './world-render.js';
 import { drawHelicopter, drawShadow, drawCockpit } from './helicopter-render.js';
 import { drawHud, drawTitle, drawDebrief, drawPaused } from './hud.js';
 import { createInput } from './input.js';
 import { createAudio } from './audio.js';
 import { GATES, PAD, clamp, angleWrap } from './config.js';
+import { drawMist } from './weather.js';
+import { createSortieLog, updateSortieLog } from './sortie-log.js';
+import { createRadio, updateRadio, drawRadio, radioReset } from './radio.js';
 
 const canvas = document.getElementById('game');
 const ctx = canvas.getContext('2d');
@@ -15,12 +18,18 @@ const state = createState();
 const audio = createAudio();
 let lastObjectiveKey = '';
 let lastWarning = '';
+const sortieLog = createSortieLog();
+let freshLog = sortieLog;
+const radio = createRadio();
 
 const input = createInput(canvas, {
   onConfirm() {
     audio.unlock();
     if (state.phase === 'title' || state.phase === 'landed' || state.phase === 'crashed') {
       startSortie(state); audio.confirm();
+      freshLog = createSortieLog();
+      Object.assign(sortieLog, freshLog);
+      radioReset(radio);
     }
   },
   onCamera() { state.camera = state.camera === 'chase' ? 'cockpit' : 'chase'; },
@@ -62,6 +71,8 @@ function poseShot(name) {
       speed: 30, pitch: 0.2, roll: 0.18, rotor: 100 });
   }
   state.message = ''; state.warning = '';
+  radioReset(radio);
+  updateRadio(radio, state, currentObjective(state));
   window.__shotReady = true;
 }
 
@@ -104,6 +115,7 @@ function render() {
   drawGroundObjects(ctx, state);
   drawFutureMarkers(ctx, state);
   drawObjective(ctx, state, obj);
+  drawMist(ctx, state, project, VIEW);
   if (state.camera === 'chase') {
     drawShadow(ctx, state);
     drawHelicopter(ctx, state);
@@ -115,8 +127,9 @@ function render() {
   if (state.phase === 'title') drawTitle(ctx, state);
   else {
     drawHud(ctx, state, obj);
+    drawRadio(ctx, radio, state, VIEW);
     if (state.phase === 'paused') drawPaused(ctx);
-    if (state.phase === 'landed' || state.phase === 'crashed') drawDebrief(ctx, state);
+    if (state.phase === 'landed' || state.phase === 'crashed') drawDebrief(ctx, state, sortieLog);
   }
 }
 
@@ -141,6 +154,13 @@ function frame(now) {
     lastWarning = state.warning;
     const key = `${state.gateIndex}-${state.rescueIndex}`;
     if (key !== lastObjectiveKey) lastObjectiveKey = key;
+    updateRadio(radio, state, currentObjective(state));
+    const earned = updateSortieLog(sortieLog, state, currentObjective(state), dt);
+    if (earned.length && state.phase === 'flying') {
+      state.message = `Achievement unlocked: ${earned[earned.length - 1]}`;
+      state.messageUntil = state.time + 3.4;
+      audio.confirm();
+    }
     audio.update(state);
   } else {
     state.time += dt; // rotor, flares and gates keep living in shot scenes

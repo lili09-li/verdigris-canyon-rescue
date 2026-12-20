@@ -2,6 +2,9 @@
 // scope, objective arrow, title briefing and the debrief panel.
 import { VIEW, project } from './world-render.js';
 import { GATES, SURVIVORS, PAD, WORLD, clamp, headingDeg, angleWrap } from './config.js';
+import { windCompass, visibilityMetres, drawWindBarbs } from './weather.js';
+import { checklistLines, debriefLines, scoreBreakdown } from './sortie-log.js';
+import { briefingLines, gradeForecast, pilotTips } from './briefing.js';
 
 function panel(ctx, x, y, w, h, alpha = 0.62) {
   ctx.save();
@@ -127,7 +130,35 @@ export function drawHud(ctx, s, obj) {
     ctx.textAlign = 'center'; ctx.fillText(`⚠ ${s.warning}`, w / 2, 108);
   }
 
+  drawWeatherCard(ctx, s);
   if (s.camera !== 'cockpit') drawMinimap(ctx, s, obj);
+}
+
+// Weather and mission checklist, bottom-left: the wind the airframe feels,
+// mist visibility, and a two-line tick list for gates, rescues and the pad.
+function drawWeatherCard(ctx, s) {
+  panel(ctx, 18, 596, 330, 118, 0.66);
+  ctx.textAlign = 'left';
+  ctx.fillStyle = '#ffd34d'; ctx.font = '800 14px "Segoe UI", sans-serif';
+  ctx.fillText('CANYON WEATHER', 36, 622);
+  ctx.fillStyle = '#eaf6ff'; ctx.font = '600 15px "Segoe UI", sans-serif';
+  if (s.wind) {
+    const compass = windCompass(s.wind);
+    const knots = Math.round(s.wind.speed * 1.94);
+    ctx.fillText(`Wind ${compass.point} ${compass.deg}° · ${knots} kt · ${s.weather || ''}`, 36, 646);
+  } else {
+    ctx.fillText('Wind calm · dawn air', 36, 646);
+  }
+  const vis = visibilityMetres(s.mist || 0);
+  ctx.fillStyle = vis < 1800 ? '#ffb37e' : '#a9c4d6';
+  ctx.font = '600 14px "Segoe UI", sans-serif';
+  ctx.fillText(vis < 1800 ? `River mist — visibility about ${vis} m` : `Visibility about ${vis} m`, 36, 668);
+  ctx.fillStyle = '#cfe2ee'; ctx.font = '700 14.5px "Segoe UI", sans-serif';
+  const lines = checklistLines(s);
+  ctx.fillText(lines[0], 36, 690);
+  ctx.fillText(lines[1], 36, 708);
+  ctx.fillStyle = '#ffd34d'; ctx.font = '700 13.5px "Segoe UI", sans-serif';
+  ctx.fillText(`Grade forecast: ${gradeForecast(s)}`, 218, 622);
 }
 
 function drawMinimap(ctx, s, obj) {
@@ -144,6 +175,7 @@ function drawMinimap(ctx, s, obj) {
     if (y === 0) ctx.moveTo(mx(rx), my(y)); else ctx.lineTo(mx(rx), my(y));
   }
   ctx.stroke();
+  drawWindBarbs(ctx, s, { x: x0, y: y0, size });
   GATES.forEach((g, i) => {
     ctx.fillStyle = i < s.gateIndex ? '#3f7d5a' : i === s.gateIndex ? '#ffd34d' : 'rgba(255,211,77,0.4)';
     ctx.beginPath(); ctx.arc(mx(g.x), my(g.y), 6, 0, Math.PI * 2); ctx.fill();
@@ -178,7 +210,7 @@ export function drawTitle(ctx, s) {
   ctx.fillText('CANYON RESCUE', VIEW.w / 2, 202);
   ctx.fillStyle = '#cfe2ee'; ctx.font = '600 21px "Segoe UI", sans-serif';
   ctx.fillText('Thread 4 survey gates · winch 2 climbers off the walls · land on the rim hospital pad', VIEW.w / 2, 244);
-  panel(ctx, VIEW.w / 2 - 430, 286, 860, 218, 0.74);
+  panel(ctx, VIEW.w / 2 - 430, 264, 860, 302, 0.74);
   ctx.textAlign = 'left'; ctx.fillStyle = '#eaf6ff'; ctx.font = '600 19px "Segoe UI", sans-serif';
   const lines = [
     'W / S — cyclic pitch (speed)        A / D — bank and turn        Q / E — pedal yaw',
@@ -188,18 +220,22 @@ export function drawTitle(ctx, s) {
     'Watch fuel, hull, rotor RPM, rim gusts and the bird flocks on their thermals.',
   ];
   lines.forEach((line, i) => ctx.fillText(line, VIEW.w / 2 - 392, 336 + i * 38));
+  ctx.fillStyle = '#a9c4d6'; ctx.font = '600 15.5px "Segoe UI", sans-serif';
+  briefingLines(s.time).slice(0, 2).forEach((line, i) => {
+    ctx.fillText(line, VIEW.w / 2 - 392, 336 + lines.length * 38 + 8 + i * 24);
+  });
   const pulse = 0.75 + Math.sin(s.time * 3.2) * 0.25;
   ctx.save(); ctx.globalAlpha = pulse;
   ctx.fillStyle = '#ffd34d'; ctx.font = '800 27px "Segoe UI", sans-serif'; ctx.textAlign = 'center';
-  ctx.fillText('PRESS ENTER TO FLY KESTREL-9', VIEW.w / 2, 574);
+  ctx.fillText('PRESS ENTER TO FLY KESTREL-9', VIEW.w / 2, 614);
   ctx.restore();
   ctx.restore();
 }
 
-export function drawDebrief(ctx, s) {
+export function drawDebrief(ctx, s, log = null) {
   ctx.save();
   ctx.fillStyle = 'rgba(8,18,28,0.55)'; ctx.fillRect(0, 0, VIEW.w, VIEW.h);
-  panel(ctx, VIEW.w / 2 - 360, 196, 720, 380, 0.86);
+  panel(ctx, VIEW.w / 2 - 400, 150, 800, 520, 0.86);
   ctx.textAlign = 'center';
   if (s.phase === 'landed') {
     ctx.fillStyle = '#7ee2a8'; ctx.font = '900 52px "Segoe UI", sans-serif';
@@ -214,6 +250,15 @@ export function drawDebrief(ctx, s) {
   }
   ctx.fillStyle = '#eaf6ff'; ctx.font = '600 20px "Segoe UI", sans-serif';
   s.debrief.forEach((line, i) => ctx.fillText(line, VIEW.w / 2, 448 + i * 34));
+  if (log) {
+    ctx.fillStyle = '#a9c4d6'; ctx.font = '600 15.5px "Segoe UI", sans-serif';
+    debriefLines(log, s).slice(0, 2).forEach((line, i) => {
+      ctx.fillText(line, VIEW.w / 2, 448 + s.debrief.length * 34 + 44 + i * 24);
+    });
+    const breakdown = scoreBreakdown(s).map((row) => `${row.label}: ${row.points}`).join(' · ');
+    ctx.fillStyle = '#7d94a8'; ctx.font = '600 13.5px "Segoe UI", sans-serif';
+    ctx.fillText(breakdown, VIEW.w / 2, 448 + s.debrief.length * 34 + 96);
+  }
   ctx.fillStyle = '#ffffff'; ctx.font = '800 26px "Segoe UI", sans-serif';
   ctx.fillText(`FINAL SCORE ${s.score}`, VIEW.w / 2, 448 + s.debrief.length * 34 + 16);
   ctx.fillStyle = '#ffd34d'; ctx.font = '800 21px "Segoe UI", sans-serif';
@@ -225,8 +270,16 @@ export function drawPaused(ctx) {
   ctx.save();
   ctx.fillStyle = 'rgba(8,18,28,0.5)'; ctx.fillRect(0, 0, VIEW.w, VIEW.h);
   ctx.fillStyle = '#ffffff'; ctx.font = '900 54px "Segoe UI", sans-serif';
-  ctx.textAlign = 'center'; ctx.fillText('PAUSED', VIEW.w / 2, 390);
+  ctx.textAlign = 'center'; ctx.fillText('PAUSED', VIEW.w / 2, 250);
   ctx.font = '600 20px "Segoe UI", sans-serif'; ctx.fillStyle = '#cfe2ee';
-  ctx.fillText('Press P to resume the sortie', VIEW.w / 2, 434);
+  ctx.fillText('Press P to resume the sortie', VIEW.w / 2, 292);
+  panel(ctx, VIEW.w / 2 - 430, 330, 860, 300, 0.78);
+  ctx.textAlign = 'left';
+  ctx.fillStyle = '#ffd34d'; ctx.font = '800 17px "Segoe UI", sans-serif';
+  ctx.fillText('PILOT NOTES — VERDIGRIS CANYON', VIEW.w / 2 - 392, 368);
+  ctx.fillStyle = '#eaf6ff'; ctx.font = '600 16.5px "Segoe UI", sans-serif';
+  pilotTips().forEach((tip, i) => {
+    ctx.fillText(`• ${tip}`, VIEW.w / 2 - 392, 404 + i * 32);
+  });
   ctx.restore();
 }

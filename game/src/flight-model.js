@@ -3,6 +3,7 @@
 // rotor load, cyclic pitch trades speed against altitude, banked turns bleed
 // speed, and a winch rescue demands a disciplined slow hover in gusty air.
 import { WORLD, GATES, SURVIVORS, PAD, BIRDS, SCORE, terrainHeight, clamp, angleWrap } from './config.js';
+import { windAt, mistAt, weatherLabel } from './weather.js';
 
 export function createState() {
   return {
@@ -80,8 +81,15 @@ export function stepFlight(s, input, dt) {
   s.heading = angleWrap(s.heading + s.yawRate * dt);
 
   const gustPush = s.gust * (s.alt > 300 ? 3.4 : 1.7);
-  s.x += (Math.sin(s.heading) * s.speed + gustPush * 0.35) * dt;
-  s.y += (-Math.cos(s.heading) * s.speed + gustPush * 0.18) * dt;
+  // Travelling weather fronts add a real wind field on top of the local
+  // gust ripple: the HUD reports the same wind the airframe feels here.
+  const wind = windAt(s.x, s.y, s.alt, s.time, WORLD.size);
+  s.wind = wind;
+  s.mist = mistAt(s.x, s.y, s.alt, s.time);
+  s.weather = weatherLabel(wind, s.alt);
+  const windDrift = s.hoverHold ? 0.12 : 0.32;
+  s.x += (Math.sin(s.heading) * s.speed + gustPush * 0.35 + wind.east * windDrift) * dt;
+  s.y += (-Math.cos(s.heading) * s.speed + gustPush * 0.18 + wind.north * windDrift) * dt;
   s.alt += s.vspeed * dt;
   s.x = clamp(s.x, 90, WORLD.size - 90);
   s.y = clamp(s.y, 90, WORLD.size - 90);
