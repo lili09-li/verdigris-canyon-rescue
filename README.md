@@ -1,6 +1,8 @@
 # Verdigris Canyon Rescue
 
-[![make.fun · best-flight-game-20261220-1200](https://make.fun/badge/best-flight-game-20261220-1200.svg)](https://make.fun/bounty/best-flight-game-20261220-1200)
+[![make.fun · best-flight-game-20261220-1200](https://make.fun/badge/best-flight-game-20261220-1200.svg)](https://make.fun/bounty/best-flight-game-20261220-1200?utm_source=github&utm_medium=readme&utm_campaign=best-flight-game-20261220-1200)
+[![rank](https://make.fun/badge/best-flight-game-20261220-1200/lili09-li/verdigris-canyon-rescue/rank.svg)](https://make.fun/bounty/best-flight-game-20261220-1200/leaderboard?utm_source=github&utm_medium=readme&utm_campaign=best-flight-game-20261220-1200)
+[![reward](https://make.fun/badge/best-flight-game-20261220-1200/lili09-li/verdigris-canyon-rescue/reward.svg)](https://make.fun/bounty/best-flight-game-20261220-1200?utm_source=github&utm_medium=readme&utm_campaign=best-flight-game-20261220-1200)
 
 A helicopter rescue flight game in one dawn sortie. Fly Kestrel-9 up the
 Verdigris Canyon: thread four glowing survey gates over the jade river, hold a
@@ -18,6 +20,9 @@ desktop Chrome. No network requests, no build step.
 
 Collective trades climb against rotor RPM, banked turns bleed speed, rim
 gusts push you around above the walls, and bird flocks circle their thermals.
+Travelling gust fronts and river mist banks (`weather.js`) change the air as
+the sortie goes on; the sortie log (`sortie-log.js`) tracks achievements,
+landmarks spotted and a full score breakdown for the debrief.
 The cockpit camera shows five live gauges; the HUD carries heading, speed and
 altitude tapes, a mission card and a canyon scope.
 
